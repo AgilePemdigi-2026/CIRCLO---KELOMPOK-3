@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { clientIp, isRateLimited } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -36,17 +37,13 @@ function imageFor(material) {
 export const dynamic = 'force-dynamic';
 
 const AI_URL = process.env.CIRCLO_AI_URL || 'http://127.0.0.1:8000';
+const MAX_QUERY_LENGTH = 200;
+const RATE_LIMIT_MAX = 30;
+const RATE_LIMIT_WINDOW_MS = 60_000;
 
 function adminClient() {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  console.log(
-    '[Search API] Env check - url:',
-    url ? 'set' : 'MISSING',
-    'key:',
-    key ? 'set' : 'MISSING'
-  );
 
   if (!url || !key) return null;
 
@@ -86,6 +83,19 @@ export async function GET() {
 }
 
 export async function POST(req) {
+  if (
+    isRateLimited(
+      `search:${clientIp(req)}`,
+      RATE_LIMIT_MAX,
+      RATE_LIMIT_WINDOW_MS
+    )
+  ) {
+    return NextResponse.json(
+      { error: 'Terlalu banyak permintaan. Coba lagi nanti.' },
+      { status: 429 }
+    );
+  }
+
   try {
     console.log('[Search API] Request received');
 
@@ -96,6 +106,13 @@ export async function POST(req) {
     if (!query || typeof query !== 'string') {
       return NextResponse.json(
         { error: 'Query wajib diisi' },
+        { status: 400 }
+      );
+    }
+
+    if (query.length > MAX_QUERY_LENGTH) {
+      return NextResponse.json(
+        { error: `Query terlalu panjang (maksimal ${MAX_QUERY_LENGTH} karakter).` },
         { status: 400 }
       );
     }
