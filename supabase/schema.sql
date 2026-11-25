@@ -833,8 +833,8 @@ BEGIN
     END IF;
 
     -- Hanya seller. Memakai klaim role di metadata akun; sesuaikan bila aplikasi memakai nama lain.
-    v_role := lower(coalesce(auth.jwt() -> 'user_metadata' ->> 'role',
-                             auth.jwt() -> 'app_metadata' ->> 'role', ''));
+    v_role := lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role',
+                             auth.jwt() -> 'user_metadata' ->> 'role', ''));
     IF v_role IN ('buyer', 'pembeli', 'government', 'pemerintah') THEN
         RAISE EXCEPTION 'Hanya Seller yang dapat mengunggah material.';
     END IF;

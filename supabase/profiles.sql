@@ -15,20 +15,27 @@ language plpgsql
 security definer set search_path = public
 as $$
 declare
-  v_role text := coalesce(nullif(new.raw_user_meta_data ->> 'role', ''), 'buyer');
+  v_role text := case
+    when lower(coalesce(new.raw_user_meta_data ->> 'role', '')) = 'seller' then 'seller'
+    else 'buyer'
+  end;
   v_nama text := coalesce(nullif(new.raw_user_meta_data ->> 'nama', ''), new.email);
 begin
+  begin
+    update auth.users
+       set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+                               || jsonb_build_object('role', v_role)
+     where id = new.id;
+  exception when others then
+    raise warning 'handle_new_user gagal mengisi app_metadata untuk %: %', new.id, sqlerrm;
+  end;
+
   begin
     if v_role = 'seller' then
       insert into public.penjual
         (auth_user_id, nama_seller, email_seller, password_seller, status_seller, alamat_seller)
       values
         (new.id, v_nama, new.email, gen_random_uuid()::text, true, '');
-    elsif v_role = 'government' then
-      insert into public.pemerintah
-        (auth_user_id, nama_instansi, wilayah_tugas)
-      values
-        (new.id, v_nama, '');
     else
       insert into public.pembeli
         (auth_user_id, nama_buyer, email_buyer, password_buyer, status_buyer, alamat_buyer)
