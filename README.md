@@ -68,11 +68,11 @@ sebaiknya diubah setelah dikoordinasikan agar tidak bentrok.
 
 | Fitur | Folder / file utama | Catatan |
 | --- | --- | --- |
-| Cart (Buyer) | `app/cart/page.jsx` (belum ada), `components/cart/` (belum ada), `lib/cart.js` (opsional) | Buat folder ini untuk menampung material sebelum masuk ke checkout. |
-| Dashboard Government: KPI Laporan | `app/government/page.jsx`, `components/government/KpiLaporan.jsx` (belum ada) | Kembangkan dashboard pemerintah yang sudah ada di `app/government/page.jsx`. |
-| Dashboard Government: Chart | `components/government/ChartPenjualan.jsx` (belum ada) | Letakkan komponen chart khusus government di `components/government/`. |
-| Dashboard Government: Insight AI | `components/government/InsightAI.jsx` (belum ada), `ai-service/` | Insight bisa memakai layanan AI yang sudah ada atau endpoint baru di `app/api/`. |
-| Chat (Buyer, Seller) | `app/chat/page.jsx` (belum ada), `components/chat/` (belum ada) | Chat antarpengguna. `app/api/chat/route.js` yang sudah ada dipakai untuk AI Cari Material, jadi buat endpoint terpisah bila dibutuhkan. |
+| Cart (Buyer) | `app/cart/page.jsx`, `app/api/cart/route.js`, `app/checkout/cart/page.jsx` | Keranjang tersimpan di server dan bisa langsung masuk ke checkout keranjang. |
+| Dashboard Government: KPI Laporan | `app/government/page.jsx`, `app/monitoring/page.jsx`, `components/government/GovernmentContext.jsx`, `app/api/government/route.js` | `/government` mengarah ke `/monitoring`; data KPI dan rekap wilayah diambil dari API government. |
+| Dashboard Government: Chart | `components/government/TrenBulanan.jsx`, `components/government/KondisiWilayah.jsx`, `components/government/MatriksPasokan.jsx`, `components/government/NeracaPasokan.jsx` | Visualisasi tren bulanan, kondisi wilayah, matriks, dan neraca pasokan. |
+| Dashboard Government: Insight AI | `components/government/InsightAI.jsx`, `app/api/government/insight/route.js`, `circlo_ai/` | Insight memakai endpoint AI khusus government. |
+| Chat (Buyer, Seller) | `app/chat/page.jsx`, `components/chat/`, `app/api/percakapan/`, `supabase/chat.sql` | Chat antarpengguna Buyer-Seller dengan tabel `percakapan` dan `pesan_chat`. |
 
 Untuk mencoba halaman sesuai peran saat `npm run dev`, tambahkan query `?role=buyer`, `?role=seller`, atau
 `?role=government` pada URL. Contoh: `/checkout?role=buyer`, `/seller/kpi?role=seller`, dan
@@ -110,7 +110,7 @@ Material yang dianggap tidak terpakai masih memiliki potensi untuk diolah menjad
 Terminal 2 (Next.js):
 
     npm install
-    cp .env.example .env.local  # AI_SERVICE_KEY harus sama dengan di ai-service/.env
+    cp .env.example .env.local  # isi nilai pada .env.local, jangan commit
     npm run dev
 
 Di PowerShell jika `npm` diblokir, pakai `npm.cmd`. Gunakan `npm run dev`, bukan `npm start`:
@@ -121,13 +121,14 @@ Mencoba tampilan peran tanpa login (hanya `npm run dev`): tambahkan `?role=buyer
 
 ## Yang perlu disambungkan dengan anggota lain
 
-- **Login/Register**: role dibaca dari `app_metadata.role` atau `user_metadata.role` (`buyer`, `seller`, `government`).
-  Kalau role disimpan di tempat lain, ubah `roleFromUser()` di `lib/roles.js`. Alamat login lewat `NEXT_PUBLIC_LOGIN_PATH`.
-  Role sebaiknya diisi dari server (`app_metadata`), jangan dari form Register, karena `user_metadata` bisa diubah pengguna.
+- **Login/Register**: role dibaca hanya dari `app_metadata.role` (`buyer`, `seller`, `government`).
+  Trigger `handle_new_user` di `supabase/profiles.sql` menyalin role pendaftaran ke `app_metadata.role`
+  dengan nilai `buyer` atau `seller` (selain itu `buyer`). Ubah `roleFromUser()` di `lib/roles.js` bila
+  sumber role berubah. Alamat login lewat `NEXT_PUBLIC_LOGIN_PATH`.
 - **Tabel `materials`**: nama kolom ada di satu fungsi, `toRow()` di `lib/materials.js`. Samakan dengan tabel di Supabase
   atau jalankan `supabase/materials.sql`. Ada kolom baru `kondisi_seller` (isian field Condition).
 - **/dashboard dan /marketplace**: tombol Back di Profil menuju `/dashboard`, Confirm menuju `/marketplace`.
-  `/marketplace` sekarang placeholder dan `/dashboard` belum ada.
+  Keduanya sudah tersedia; `/marketplace` menampilkan katalog material.
 **Backend & AI**
 - Python
 - API berbasis Python
@@ -166,12 +167,8 @@ CIRCLO
 
 - Data latih harga di `ai-service/data/materials.csv` adalah data contoh sintetis, bukan harga pasar. Estimasi harga
   dikirim di field `estimasi_harga` tetapi belum ditampilkan di UI agar tampilan tetap sama dengan SRS.
-- Berkas `ai-service/models/price_rf.joblib` di repo dilatih dengan scikit-learn 1.9.1, sedangkan `requirements.txt`
-  mengunci 1.5.2. Dimuat di versi yang berbeda, model memberi harga yang meleset. Latih ulang di lingkungan yang sama
-  (`python train_price_model.py`, `render.yaml` sudah melakukannya saat build) atau samakan versinya.
 - Model Gemini bawaan `ai-service` adalah `gemini-2.5-flash` (di `main.py`, `.env.example`, dan `render.yaml`).
   Nama model sering diganti Google, cek daftar terbaru di https://ai.google.dev/gemini-api/docs/changelog.
-- Hasil pengujian skenario SRS ada di `LAPORAN_PENGUJIAN_SKENARIO.md`.
 ## 🚀 Getting Started
 
 Ikuti langkah berikut untuk menjalankan CIRCLO secara lokal.
@@ -199,16 +196,15 @@ npm install
 
 ### 3. Configure Environment Variables
 
-Buat file `.env.local` di root proyek. Sesuaikan variabel dengan layanan yang digunakan.
+Salin template `.env.example` di root proyek menjadi `.env.local`, lalu isi nilainya:
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
-
-CIRCLO_AI_URL=http://127.0.0.1:8000
+```bash
+cp .env.example .env.local
 ```
 
-Tambahkan kredensial AI di konfigurasi backend sesuai kebutuhan. Gunakan secret milikmu sendiri dan jangan pernah memasukkan API key asli ke repository.
+`.env.example` sudah memuat variabel frontend (`NEXT_PUBLIC_*`, `CIRCLO_AI_URL`) dan backend
+(`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `LLM_*`, `OPENROUTER_*`, `GEMINI_*`, `MIDTRANS_*`).
+Gunakan secret milikmu sendiri dan jangan pernah memasukkan nilai asli ke repository.
 
 ### 4. Install Python Dependencies
 
@@ -230,13 +226,13 @@ pip install -r requirements.txt
 
 ### 5. Run the Application
 
-Jalankan backend Python menggunakan entry point yang tersedia di proyek:
+Jalankan backend Python dari root proyek:
 
 ```bash
-python circlo_api.py
+uvicorn circlo_api:app --host 127.0.0.1 --port 8000
 ```
 
-Pastikan backend berjalan pada alamat yang dikonfigurasi di `CIRCLO_AI_URL`.
+Pastikan alamat backend sama dengan `CIRCLO_AI_URL` di `.env.local`.
 
 Buka terminal kedua, lalu jalankan frontend:
 
@@ -246,7 +242,7 @@ npm run dev
 
 Buka [http://localhost:3000](http://localhost:3000) di browser.
 
-> Jika backend menggunakan perintah startup atau port yang berbeda, sesuaikan dengan konfigurasi aktual di `circlo_api.py`.
+> Jika port berbeda, sesuaikan `--port` dan `CIRCLO_AI_URL` di `.env.local`.
 
 ## 👥 Team CIRCLO
 
