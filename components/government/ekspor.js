@@ -1,7 +1,5 @@
 import { STATUS_INFO } from "./format";
 
-// Baris CSV tambahan untuk laporan per kota/kabupaten dan tren bulanan.
-// Tambahkan ke array `baris` pada fungsi ekspor() di GovernmentDashboard.jsx.
 export function barisLaporanWilayah(data) {
   if (!data.wilayah || !data.trenBulanan) return [];
   return [
