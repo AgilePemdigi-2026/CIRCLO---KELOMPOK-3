@@ -55,6 +55,23 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- Backfill app_metadata.role untuk akun yang dibuat sebelum trigger ini ada.
+-- Aplikasi membaca role hanya dari app_metadata (lib/roles.js), bukan user_metadata,
+-- jadi tanpa backfill akun lama akan terbaca tanpa role dan diarahkan ke dashboard Buyer.
+update auth.users
+   set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+                           || jsonb_build_object(
+                                'role',
+                                case lower(coalesce(raw_user_meta_data ->> 'role', ''))
+                                  when 'seller' then 'seller'
+                                  when 'government' then 'government'
+                                  when 'pemerintah' then 'government'
+                                  when 'admin' then 'government'
+                                  else 'buyer'
+                                end
+                              )
+ where raw_app_meta_data ->> 'role' is null;
+
 -- Backfill: masukkan akun yang sudah terlanjur dibuat sebelum trigger ada.
 insert into public.pembeli
   (auth_user_id, nama_buyer, email_buyer, password_buyer, status_buyer, alamat_buyer)

@@ -11,7 +11,7 @@ export const maxDuration = 60;
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "meta-llama/llama-3.1-8b-instruct:free";
+const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "particle-ai/particle-1:free";
 const KATEGORI = ["Spanduk", "Plastik", "Tekstil", "Kulit", "Kayu", "Logam", "Kaca", "Karet", "Organik", "Kertas", "Lainnya"];
 const SATUAN = ["kg", "m2", "pcs"];
 const IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"];
@@ -165,7 +165,7 @@ async function callOpenRouter(apiKey, userText, image) {
           },
         ],
         temperature: 0.3,
-        max_tokens: 4096,
+        max_tokens: 2048,
       }),
       signal: AbortSignal.timeout(45000),
     });
@@ -175,6 +175,11 @@ async function callOpenRouter(apiKey, userText, image) {
   }
 
   if (res.status === 429) throw new AiError("Layanan AI sedang sibuk. Coba lagi beberapa saat lagi.", 429);
+  if (res.status === 402) {
+    const detail = await res.json().catch(() => ({}));
+    console.error("classify-material: OpenRouter kredit tidak cukup:", detail?.error?.message || res.status);
+    throw new AiError("Kredit layanan AI (OpenRouter) tidak cukup untuk permintaan ini. Isi ulang kredit atau pakai model gratis.", 402);
+  }
   if (res.status === 400 || res.status === 401 || res.status === 403) {
     const detail = await res.json().catch(() => ({}));
     console.error("classify-material: OpenRouter menolak permintaan:", detail?.error?.message || res.status);
@@ -327,7 +332,7 @@ export async function POST(request) {
   }
 
   const userText = buildUserText(body);
-  let lastError = new AiError("Gagal membuat deskripsi dengan AI.", 502);
+  const errors = [];
 
   for (const [source, call] of providers) {
     for (let attempt = 0; attempt < 2; attempt++) {   // coba ulang sekali bila JSON rusak/deskripsi kosong
@@ -335,13 +340,19 @@ export async function POST(request) {
         const raw = await call(userText, image);
         return NextResponse.json(normalize(raw, body));
       } catch (err) {
-        lastError = err instanceof AiError ? err : new AiError("Gagal membuat deskripsi dengan AI.", 502);
-        console.error(`classify-material: ${source} gagal:`, lastError.message);
-        const retryable = lastError.status === 502 && /tidak terbaca|belum menghasilkan|tidak mengembalikan/.test(lastError.message);
+        const current = err instanceof AiError ? err : new AiError("Gagal membuat deskripsi dengan AI.", 502);
+        errors.push(current);
+        console.error(`classify-material: ${source} gagal:`, current.message);
+        const retryable = current.status === 502 && /tidak terbaca|belum menghasilkan|tidak mengembalikan/.test(current.message);
         if (!retryable) break; // lanjut ke provider berikutnya
       }
     }
   }
+  // Masalah kredit/konfigurasi (400/401/402/403) lebih informatif daripada gangguan sementara,
+  // jadi jangan biarkan provider cadangan yang salah konfigurasi menutupi error utama.
+  const lastError = errors.find((e) => [400, 401, 402, 403].includes(e.status))
+    || errors[0]
+    || new AiError("Gagal membuat deskripsi dengan AI.", 502);
   // Tidak pernah mengembalikan struktur kosong dengan status 200
   return deny(lastError.status, lastError.message);
 }

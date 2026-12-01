@@ -298,11 +298,11 @@ function statusKey(value) {
 // 7. RINGKASAN PESANAN
 // ==========================================
 
+
 function buildSummary(orders) {
   const completedOrders = orders.filter(
     (order) =>
-      statusKey(order.status_pesanan) ===
-      "completed"
+      statusKey(order.status_pesanan) === "completed"
   );
 
   const impactKg = completedOrders.reduce(
@@ -311,63 +311,54 @@ function buildSummary(orders) {
       (order.items || [])
         .filter(
           (item) =>
-            String(
-              item.satuan || ""
-            ).toLowerCase() === "kg"
+            String(item.satuan || "").toLowerCase() === "kg"
         )
         .reduce(
           (itemSum, item) =>
-            itemSum +
-            Number(
-              item.kuantitas_pesan || 0
-            ),
+            itemSum + Number(item.kuantitas_pesan || 0),
           0
         ),
     0
   );
 
-  const completedUnits =
-    completedOrders.reduce(
-      (sum, order) =>
-        sum +
-        (order.items || []).reduce(
-          (itemSum, item) =>
-            itemSum +
-            Number(
-              item.kuantitas_pesan || 0
-            ),
-          0
-        ),
-      0
-    );
+  const completedUnits = completedOrders.reduce(
+    (sum, order) =>
+      sum +
+      (order.items || []).reduce(
+        (itemSum, item) =>
+          itemSum + Number(item.kuantitas_pesan || 0),
+        0
+      ),
+    0
+  );
 
   const materialDialihkanKg = Math.round(impactKg * 100) / 100;
 
   return {
     pending: orders.filter(
       (order) =>
-        statusKey(
-          order.status_pesanan
-        ) === "pending"
+        statusKey(order.status_pesanan) === "pending"
     ).length,
 
     ready: orders.filter(
       (order) =>
         ["confirmed", "distributed"].includes(
-          statusKey(
-            order.status_pesanan
-          )
+          statusKey(order.status_pesanan)
         )
     ).length,
 
     completed: completedOrders.length,
-    // Nama lama dipertahankan agar klien lama tetap berjalan. Nilainya adalah
-    // volume material (kg) dari pesanan selesai, bukan klaim dampak lingkungan.
+
+    // Nama lama dipertahankan agar kompatibel dengan frontend lama.
     impact_kg: materialDialihkanKg,
+
+    // Nama baru untuk volume material yang dialihkan.
     material_dialihkan_kg: materialDialihkanKg,
+
     completed_units: Math.round(completedUnits * 100) / 100,
   };
 }
+
 
 // ==========================================
 // 8. PERINGKAT DAMPAK SELLER
