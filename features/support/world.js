@@ -11,15 +11,28 @@ const fixtures = require(path.join(__dirname, '..', '..', 'lib', 'bdd', 'fixture
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+// Token sesi palsu harus berbentuk JWT karena CheckoutFlow membaca `sub`
+// dari payload token untuk memisahkan checkout per Buyer.
+function sessionToken(sub) {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  return [
+    encode({ alg: 'none', typ: 'JWT' }),
+    encode({ sub, iat: now, exp: now + 3600 }),
+    'bdd',
+  ].join('.');
+}
+
 const USERS = {
   'buyer@circlo.test': {
     password: 'buyer123',
-    token: 'bdd-buyer-token',
+    token: sessionToken('bdd-buyer-1'),
     role: 'buyer',
     user: {
       id: 'bdd-buyer-1',
       email: 'buyer@circlo.test',
       email_confirmed_at: '2026-01-01T00:00:00.000Z',
+      app_metadata: { role: 'buyer' },
       user_metadata: {
         nama: 'Budi Buyer',
         full_name: 'Budi Buyer',
@@ -31,12 +44,13 @@ const USERS = {
   },
   'seller@circlo.test': {
     password: 'seller123',
-    token: 'bdd-seller-token',
+    token: sessionToken('bdd-seller-1'),
     role: 'seller',
     user: {
       id: 'bdd-seller-1',
       email: 'seller@circlo.test',
       email_confirmed_at: '2026-01-01T00:00:00.000Z',
+      app_metadata: { role: 'seller' },
       user_metadata: {
         nama: 'Sari Seller',
         full_name: 'Sari Seller',
@@ -48,12 +62,13 @@ const USERS = {
   },
   'government@circlo.test': {
     password: 'gov123',
-    token: 'bdd-government-token',
+    token: sessionToken('bdd-government-1'),
     role: 'government',
     user: {
       id: 'bdd-government-1',
       email: 'government@circlo.test',
       email_confirmed_at: '2026-01-01T00:00:00.000Z',
+      app_metadata: { role: 'government' },
       user_metadata: {
         nama: 'Gita Pemerintah',
         full_name: 'Gita Pemerintah',
@@ -130,6 +145,9 @@ class CircloWorld {
       cart: [],
       lastOrderRequest: null,
       lastCartCheckoutRequest: null,
+      lastMidtransCheckoutRequest: null,
+      lastMidtransVerifyRequest: null,
+      chatUnavailable: false,
       orderPostCount: 0,
     };
   }
@@ -428,18 +446,48 @@ class CircloWorld {
 
     if (method === 'POST' && !id) {
       const body = jsonBody(route);
-      this.state.lastOrderRequest = body;
-      this.state.orderPostCount += 1;
       const material = this.state.materials.find(
         (item) => Number(item.id_material) === Number(body.id_material),
-      ) || this.state.materials[0];
+      );
       const quantity = Number(body.kuantitas || 1);
+      const checkoutRequestId = String(body.checkout_request_id || '');
+
+      if (!material) {
+        return this.fulfillJson(route, 404, { error: 'Material tidak ditemukan.' });
+      }
+
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(checkoutRequestId)) {
+        return this.fulfillJson(route, 400, {
+          error: 'ID Checkout wajib diisi dan harus berupa UUID valid.',
+        });
+      }
+
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+        return this.fulfillJson(route, 400, {
+          error: 'Jumlah pesanan harus berupa bilangan bulat positif.',
+        });
+      }
+
+      if (quantity > Number(material.stok || 0)) {
+        return this.fulfillJson(route, 409, {
+          error: 'Stok material tidak mencukupi.',
+        });
+      }
+
+      if (body.metode_kirim === 'Dikirim' && !String(body.alamat || '').trim()) {
+        return this.fulfillJson(route, 400, {
+          error: 'Alamat pengiriman wajib diisi.',
+        });
+      }
+
+      this.state.lastOrderRequest = body;
+      this.state.orderPostCount += 1;
       const newOrder = {
         id_pesanan: 99,
         id_buyer: 1,
         total_estimasi: Number(material.harga || 0) * quantity,
         metode_kirim: body.metode_kirim || 'Dikirim',
-        status_pesanan: 'Menunggu Konfirmasi',
+        status_pesanan: 'Menunggu Pembayaran',
         tgl_pesan: new Date().toISOString(),
         items: [
           {
@@ -541,6 +589,82 @@ class CircloWorld {
       });
     }
 
+    if (pathname === '/api/midtrans/checkout' && method === 'POST') {
+      const user = authUserFor(route);
+      if (!user) {
+        return this.fulfillJson(route, 401, {
+          error: 'Silakan login sebagai Buyer terlebih dahulu.',
+        });
+      }
+      if (user.user_metadata?.role !== 'buyer') {
+        return this.fulfillJson(route, 403, {
+          error: 'Pembayaran hanya dapat dilakukan oleh Buyer.',
+        });
+      }
+
+      const body = jsonBody(route);
+      const idPesanan = Number(body.id_pesanan);
+      this.state.lastMidtransCheckoutRequest = body;
+
+      const order = this.state.buyerOrders.find(
+        (item) => Number(item.id_pesanan) === idPesanan,
+      );
+
+      if (!Number.isSafeInteger(idPesanan) || idPesanan <= 0 || !order) {
+        return this.fulfillJson(route, 404, { error: 'Pesanan tidak ditemukan.' });
+      }
+
+      return this.fulfillJson(route, 200, {
+        success: true,
+        reused: false,
+        id_pesanan: idPesanan,
+        midtrans_order_id: `CIRCLO-ORDER-${idPesanan}`,
+        nominal: Number(order.total_estimasi || 0),
+        snap_token: 'bdd-snap-token',
+        status_pembayaran: 'pending',
+      });
+    }
+
+    if (pathname === '/api/midtrans/verify' && method === 'POST') {
+      const user = authUserFor(route);
+      if (!user) {
+        return this.fulfillJson(route, 401, {
+          error: 'Silakan login terlebih dahulu.',
+        });
+      }
+      if (user.user_metadata?.role !== 'buyer') {
+        return this.fulfillJson(route, 403, {
+          error: 'Hanya Buyer yang dapat memeriksa pembayaran.',
+        });
+      }
+
+      const body = jsonBody(route);
+      const idPesanan = Number(body.id_pesanan);
+      this.state.lastMidtransVerifyRequest = body;
+
+      const order = this.state.buyerOrders.find(
+        (item) => Number(item.id_pesanan) === idPesanan,
+      );
+
+      if (!Number.isSafeInteger(idPesanan) || idPesanan <= 0 || !order) {
+        return this.fulfillJson(route, 404, { error: 'Pesanan tidak ditemukan.' });
+      }
+
+      order.status_pesanan = 'Dikonfirmasi';
+
+      return this.fulfillJson(route, 200, {
+        success: true,
+        id_pesanan: idPesanan,
+        midtrans_order_id: `CIRCLO-ORDER-${idPesanan}`,
+        nominal: Number(order.total_estimasi || 0),
+        status_pembayaran: 'settlement',
+        lunas: true,
+        order_updated: true,
+        requires_review: false,
+        message: 'Pembayaran berhasil diverifikasi oleh Midtrans.',
+      });
+    }
+
     if (pathname === '/api/orders/cart') {
       const user = authUserFor(route);
       if (!user) return this.fulfillJson(route, 401, { error: 'Silakan login terlebih dahulu.' });
@@ -614,18 +738,29 @@ class CircloWorld {
     }
 
     if (pathname === '/api/chat') {
-      const text = [
-        'event: meta',
-        `data: ${JSON.stringify({ materials: [publicMaterial(this.state.materials[0])] })}`,
-        '',
-        'event: delta',
-        `data: ${JSON.stringify({ text: 'Saya merekomendasikan **Kain Katun Hitam** dari Surabaya. Material ini cocok untuk proyek tekstil daur ulang dan stoknya masih tersedia.' })}`,
-        '',
-        'event: done',
-        'data: {}',
-        '',
-        '',
-      ].join('\n');
+      if (this.state.chatUnavailable) {
+        return this.fulfillJson(route, 502, {
+          error: 'Tidak bisa menghubungi AI. Pastikan server Python (circlo_api) berjalan.',
+        });
+      }
+
+      const body = jsonBody(route);
+      const text = String(body.text || '').toLowerCase();
+      const wantsCatalog = /(cari|tampilkan|lihat|stok|harga|beli|pesan|katalog|surabaya)/.test(text);
+      const materials = wantsCatalog ? [publicMaterial(this.state.materials[0])] : [];
+      const answer = wantsCatalog
+        ? 'Aku menemukan 1 material untuk "kain katun" di Surabaya. '
+          + '**Kain Katun Hitam** - Rp 3.000/kg, stok 250 kg, Surabaya, Jawa Timur. '
+          + 'Ketik nomor untuk melihat detail atau tekan tombol Pesan pada kartu.'
+        : 'Untuk membuat tas dari kain katun, mulai dari prototipe kecil dan uji pasar. '
+          + 'Boleh tahu kamu di kota mana, dan perkiraan modal awalmu berapa?';
+
+      const events = [
+        `event: meta\ndata: ${JSON.stringify({ materials })}\n\n`,
+        `event: delta\ndata: ${JSON.stringify({ text: answer })}\n\n`,
+        'event: done\ndata: {}\n\n',
+      ].join('');
+
       return route.fulfill({
         status: 200,
         headers: {
@@ -633,7 +768,7 @@ class CircloWorld {
           'cache-control': 'no-cache',
           connection: 'keep-alive',
         },
-        body: text,
+        body: events,
       });
     }
 
@@ -865,6 +1000,10 @@ class CircloWorld {
         (row) => !kategori || row.kategori === kategori,
       );
       const hotspot = base.hotspot.filter((row) => !kota || row.kota === kota);
+      const wilayah = (base.wilayah || []).filter((row) => !kota || row.kota === kota);
+      const neraca = (base.neraca || []).filter((row) => !kategori || row.kategori === kategori);
+      const peluang = (base.peluang || []).filter((row) => !kategori || row.kategori === kategori);
+      const peluangKota = (base.peluangKota || []).filter((row) => !kota || row.kota === kota);
       const ringkasan = {
         totalListing: kategoriRows.reduce((sum, row) => sum + row.listing, 0),
         terserap: kategoriRows.reduce((sum, row) => sum + row.terserap, 0),
@@ -878,6 +1017,11 @@ class CircloWorld {
         ringkasan,
         kategori: kategoriRows,
         hotspot,
+        wilayah,
+        neraca,
+        peluang,
+        peluangKota,
+        trenBulanan: base.trenBulanan,
         diperbarui: new Date().toISOString(),
         insightAturan: base.insightAturan,
       });
@@ -920,6 +1064,30 @@ Before(async function (scenario) {
   this.resetState();
   this.role = isChat ? CHAT_ROLE : null;
   this.context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+
+  // Stub popup Midtrans Sandbox. Hasil pembayaran bisa diatur per skenario
+  // lewat step "the Midtrans payment result is ...".
+  await this.context.addInitScript(() => {
+    window.__bddSnapMode = window.__bddSnapMode || 'success';
+    window.__bddSnapCalls = [];
+    window.snap = {
+      pay(token, options = {}) {
+        const mode = window.__bddSnapMode;
+        window.__bddSnapCalls.push({ token, mode });
+        window.setTimeout(() => {
+          if (mode === 'pending') options.onPending?.();
+          else if (mode === 'error') options.onError?.();
+          else if (mode === 'close') options.onClose?.();
+          else options.onSuccess?.();
+        }, 10);
+      },
+    };
+  });
+
+  // Cegah script Midtrans asli menimpa stub saat tes berjalan offline.
+  await this.context.route('https://app.sandbox.midtrans.com/snap/snap.js', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }),
+  );
 
   if (isChat) {
     await this.context.addInitScript(

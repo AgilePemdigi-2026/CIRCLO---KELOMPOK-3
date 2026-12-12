@@ -11,7 +11,7 @@ export const maxDuration = 60;
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "particle-ai/particle-1:free";
+const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "particle-ai/particle-1";
 const KATEGORI = ["Spanduk", "Plastik", "Tekstil", "Kulit", "Kayu", "Logam", "Kaca", "Karet", "Organik", "Kertas", "Lainnya"];
 const SATUAN = ["kg", "m2", "pcs"];
 const IMAGE_MIME = ["image/jpeg", "image/png", "image/webp"];

@@ -245,7 +245,8 @@
   "government": {
     "opsi": {
       "kategori": ["Kayu", "Plastik", "Tekstil"],
-      "kota": ["Malang", "Sidoarjo", "Surabaya"]
+      "kota": ["Malang", "Sidoarjo", "Surabaya"],
+      "provinsi": ["Jawa Timur"]
     },
     "kpi": {
       "terserapKg": 2400,
@@ -254,7 +255,14 @@
       "pesananBerhasil": 48,
       "trenPesanan": { "label": "+4,0%", "arah": "naik" },
       "pengelolaAktif": 12,
-      "trenPengelola": { "label": "Stabil", "arah": "tetap" }
+      "trenPengelola": { "label": "Stabil", "arah": "tetap" },
+      "nilaiTransaksi": 15750000,
+      "trenNilai": { "label": "+9,8%", "arah": "naik" },
+      "rasioSerapan": 40,
+      "wilayahAktif": 3,
+      "totalWilayah": 3,
+      "tingkatBatal": 3.4,
+      "stokMengendap": 6
     },
     "ringkasan": {
       "totalListing": 60,
@@ -270,6 +278,85 @@
       { "kota": "Surabaya", "provinsi": "Jawa Timur", "listing": 18, "pesanan": 9 },
       { "kota": "Sidoarjo", "provinsi": "Jawa Timur", "listing": 12, "pesanan": 5 },
       { "kota": "Malang", "provinsi": "Jawa Timur", "listing": 8, "pesanan": 3 }
+    ],
+    "neraca": [
+      { "kategori": "Tekstil", "satuan": "kg", "pasokan": 1200, "permintaan": 1500, "selisih": -300 },
+      { "kategori": "Plastik", "satuan": "kg", "pasokan": 120, "permintaan": 200, "selisih": -80 },
+      { "kategori": "Kayu", "satuan": "pcs", "pasokan": 80, "permintaan": 60, "selisih": 20 }
+    ],
+    "peluang": [
+      { "kategori": "Tekstil", "satuan": "kg", "pasokan": 1200, "permintaan": 1500, "selisih": -300 },
+      { "kategori": "Plastik", "satuan": "kg", "pasokan": 120, "permintaan": 200, "selisih": -80 }
+    ],
+    "peluangKota": [
+      { "kota": "Surabaya", "permintaanKg": 1200, "pasokanKg": 900 }
+    ],
+    "wilayah": [
+      {
+        "kota": "Surabaya",
+        "provinsi": "Jawa Timur",
+        "listing": 30,
+        "listingAktif": 20,
+        "seller": 6,
+        "stokKg": 900,
+        "terserap": 12,
+        "rasioSerapan": 40,
+        "pesanan": 9,
+        "kg": 1200,
+        "unitLain": 2,
+        "nilai": 7500000,
+        "batal": 1,
+        "tingkatBatal": 10,
+        "mengendap": 2,
+        "kategoriDominan": "Tekstil",
+        "status": "sehat"
+      },
+      {
+        "kota": "Sidoarjo",
+        "provinsi": "Jawa Timur",
+        "listing": 20,
+        "listingAktif": 14,
+        "seller": 4,
+        "stokKg": 500,
+        "terserap": 8,
+        "rasioSerapan": 40,
+        "pesanan": 5,
+        "kg": 700,
+        "unitLain": 15,
+        "nilai": 4500000,
+        "batal": 0,
+        "tingkatBatal": 0,
+        "mengendap": 1,
+        "kategoriDominan": "Kayu",
+        "status": "berkembang"
+      },
+      {
+        "kota": "Malang",
+        "provinsi": "Jawa Timur",
+        "listing": 10,
+        "listingAktif": 6,
+        "seller": 2,
+        "stokKg": 300,
+        "terserap": 4,
+        "rasioSerapan": 40,
+        "pesanan": 3,
+        "kg": 500,
+        "unitLain": 18,
+        "nilai": 3750000,
+        "batal": 0,
+        "tingkatBatal": 0,
+        "mengendap": 3,
+        "kategoriDominan": "Plastik",
+        "status": "surplus"
+      }
+    ],
+    "trenBulanan": [
+      { "kunci": "2026-07", "label": "Jul 2026", "pesanan": 5, "nilai": 1200000, "kg": 150 },
+      { "kunci": "2026-08", "label": "Agu 2026", "pesanan": 6, "nilai": 1500000, "kg": 180 },
+      { "kunci": "2026-09", "label": "Sep 2026", "pesanan": 7, "nilai": 1800000, "kg": 210 },
+      { "kunci": "2026-10", "label": "Okt 2026", "pesanan": 8, "nilai": 2100000, "kg": 240 },
+      { "kunci": "2026-11", "label": "Nov 2026", "pesanan": 10, "nilai": 2700000, "kg": 300 },
+      { "kunci": "2026-12", "label": "Des 2026", "pesanan": 12, "nilai": 3450000, "kg": 360 }
     ],
     "insightAturan": "Kategori Tekstil mendominasi dengan 30 listing (50% dari total). 24 dari 60 listing sudah terserap. Aktivitas paling padat ada di Surabaya (18 listing, 9 pesanan).",
     "insightAi": "Wilayah Surabaya mendominasi aktivitas dengan 18 listing dan 9 pesanan. Prioritaskan pendampingan untuk kategori Kayu yang belum terserap. Tingkatkan promosi material Plastik di Malang."

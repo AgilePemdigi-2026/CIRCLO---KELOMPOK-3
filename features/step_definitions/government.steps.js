@@ -30,6 +30,20 @@ Then('the government KPI {string} should show {string}', async function (label, 
   );
 });
 
+Then('the regional table should show {string} with {int} listings and {int} orders', async function (kota, listing, pesanan) {
+  const row = this.page.locator('tbody tr').filter({ hasText: kota }).first();
+
+  await waitUntil(
+    async () => {
+      if ((await row.count()) === 0 || !(await row.isVisible())) return false;
+      const sel = row.locator('td');
+      return normalize(await sel.nth(1).innerText()) === normalize(listing)
+        && normalize(await sel.nth(4).innerText()) === normalize(pesanan);
+    },
+    `Tabel wilayah "${kota}" tidak menampilkan ${listing} listing dan ${pesanan} pesanan.`,
+  );
+});
+
 Then('the distribution chart should list category {string} with {string}', async function (kategori, detail) {
   const bar = this.page.locator(`[title="${kategori}: ${detail}"]`).first();
   await waitUntil(
